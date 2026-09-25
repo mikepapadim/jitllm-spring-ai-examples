@@ -45,8 +45,10 @@ On JDK 21 point `TORNADOVM_HOME` at a `jdk21` SDK; `run.sh` then switches to jit
 artifact and adds `--enable-preview`.
 
 The model and sampling settings are in `src/main/resources/application.properties`
-(`spring.ai.jitllm.chat.*`). Set `spring.ai.jitllm.chat.on-gpu=false` to run on the CPU with plain
-`java` instead of `tornado`.
+(`spring.ai.jitllm.chat.*`). To run on the CPU with plain `java` instead of `tornado`, set
+`spring.ai.jitllm.chat.on-gpu=false` and add `io.github.beehive-lab:tornado-api:7.0.1-jdk22plus`
+(`7.0.1-jdk21` on JDK 21) as a `runtime` dependency: jitLLM's jar leaves TornadoVM to the SDK, and
+its CPU path still uses TornadoVM's array types.
 
 ## Sample output
 
