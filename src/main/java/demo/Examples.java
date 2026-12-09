@@ -6,6 +6,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.boot.CommandLineRunner;
@@ -39,6 +41,16 @@ public class Examples {
 
 	}
 
+	static String reasoning(AssistantMessage message) {
+		StringBuilder text = new StringBuilder();
+		for (ReasoningPart part : message.getReasoning()) {
+			if (part.text() != null) {
+				text.append(part.text());
+			}
+		}
+		return text.toString();
+	}
+
 	static void header(String title) {
 		System.out.println("\n=== " + title + " ===");
 	}
@@ -51,12 +63,12 @@ public class Examples {
 			header("1. Chat");
 			ChatResponse r = client.prompt().user("Explain what a GPU is in two sentences.").call().chatResponse();
 			System.out.println(r.getResult().getOutput().getText());
-			System.out.printf("   [%s, %d prompt / %d generated tokens, %.0f tok/s, finish=%s, thinking=%s chars]%n",
+			System.out.printf("   [%s, %d prompt / %d generated tokens, %.0f tok/s, finish=%s, reasoning=%d chars]%n",
 					r.getMetadata().getModel(), r.getMetadata().getUsage().getPromptTokens(),
 					r.getMetadata().getUsage().getCompletionTokens(),
 					(double) r.getMetadata().get("generated-tokens-per-second"),
 					r.getResult().getMetadata().getFinishReason(),
-					String.valueOf(r.getResult().getOutput().getMetadata().getOrDefault("thinking", "")).length());
+					reasoning(r.getResult().getOutput()).length());
 
 			header("2. Streaming");
 			client.prompt().user("Write a haiku about Java.").stream().content().doOnNext(System.out::print).blockLast();
@@ -91,6 +103,32 @@ public class Examples {
 				.entity(new org.springframework.core.ParameterizedTypeReference<List<City>>() {
 				});
 			cities.forEach(c -> System.out.println(" - " + c));
+
+			header("7. Reasoning, streamed apart from the answer");
+			// A reasoning model (Qwen 3, say) streams its <think> content as ReasoningPart chunks;
+			// a model without a reasoning phase streams only the answer.
+			boolean[] reasoned = { false };
+			client.prompt()
+				.user("How many r's are in the word strawberry? Answer in one sentence.")
+				.stream()
+				.chatResponse()
+				.doOnNext(chunk -> {
+					AssistantMessage message = chunk.getResult().getOutput();
+					String thought = reasoning(message);
+					if (!thought.isEmpty()) {
+						System.out.print("\u001b[2m" + thought + "\u001b[0m");
+						reasoned[0] = true;
+					}
+					if (message.getText() != null && !message.getText().isEmpty()) {
+						if (reasoned[0]) {
+							System.out.println("\n");
+							reasoned[0] = false;
+						}
+						System.out.print(message.getText());
+					}
+				})
+				.blockLast();
+			System.out.println();
 		};
 	}
 

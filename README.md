@@ -1,18 +1,21 @@
 # jitLLM + Spring AI examples
 
-Six Spring AI examples running a local GGUF model on the GPU with
+Seven Spring AI examples running a local GGUF model on the GPU with
 [jitLLM](https://github.com/beehive-lab/jitllm) and [TornadoVM](https://github.com/beehive-lab/TornadoVM),
-using only `spring-ai-starter-model-jitllm` and `ChatClient`:
+using only jitLLM's Spring Boot starter and `ChatClient`:
 
-1. Chat, with usage, token rate, finish reason and thinking metadata
+1. Chat, with usage, token rate, finish reason and the length of the model's reasoning
 2. Streaming
 3. System prompt
 4. Chat memory across two turns
 5. Tool calling (two `@Tool` methods in one turn)
 6. Structured output into Java records
+7. Reasoning, streamed apart from the answer (`ReasoningPart`s, for a reasoning model such as Qwen 3)
 
-The starter is proposed in [spring-projects/spring-ai#7054](https://github.com/spring-projects/spring-ai/pull/7054)
-and is not published yet, so build it from that branch first.
+The starter, `io.github.beehive-lab:jitllm-spring-ai-spring-boot-starter`, is released with jitLLM
+on Maven Central; its code and documentation live in jitLLM's
+[`spring-ai/`](https://github.com/beehive-lab/jitllm/tree/main/spring-ai) directory. It is built and
+tested against Spring Boot 4.2.0 and Spring AI 2.1.0, which this project uses.
 
 ## Prerequisites
 
@@ -20,44 +23,37 @@ and is not published yet, so build it from that branch first.
 * A TornadoVM SDK for the same JDK line (`jdk21` or `jdk22plus`) and your GPU's backend, from
   [tornadovm.org](https://www.tornadovm.org/downloads) or SDKMAN! (`sdk install tornadovm`)
 * Maven
-* A GGUF model, for example `Llama-3.2-3B-Instruct-Q8_0` or `Qwen3-0.6B-F16`
-
-## Build the Spring AI modules
-
-```bash
-git clone -b feat/jitllm-chat-model https://github.com/mikepapadim/spring-ai.git
-cd spring-ai
-./mvnw -B -pl spring-ai-bom,spring-ai-model install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -B -pl models/spring-ai-jitllm,auto-configurations/models/spring-ai-autoconfigure-model-jitllm,starters/spring-ai-starter-model-jitllm \
-  -am install -DskipTests -Dmaven.javadoc.skip=true
-```
+* A GGUF model, for example `Llama-3.2-3B-Instruct-Q8_0` or `Qwen3-4B-Q8_0`
 
 ## Run
 
 ```bash
 export JAVA_HOME=/path/to/jdk-25
-export TORNADOVM_HOME=/path/to/tornadovm-7.0.1-jdk22plus-cuda
+export TORNADOVM_HOME=/path/to/tornadovm-8.2.0-jdk22plus-cuda
 export MODEL=/path/to/Llama-3.2-3B-Instruct-Q8_0.gguf
 ./run.sh
 ```
 
-On JDK 21 point `TORNADOVM_HOME` at a `jdk21` SDK; `run.sh` then switches to jitLLM's `-jdk21`
-artifact and adds `--enable-preview`.
+The pom picks jitLLM's `-jdk22plus` or `-jdk21` artifacts from the JDK that runs Maven, so on
+JDK 21 point `TORNADOVM_HOME` at a `jdk21` SDK; `run.sh` then adds `--enable-preview`. Arguments to
+`run.sh` go to Maven: `./run.sh -Djitllm.version=X.Y.Z` picks another jitLLM release.
+`TORNADO_DEVICE_MEMORY` (default `20GB`) sets TornadoVM's device memory budget.
 
 The model and sampling settings are in `src/main/resources/application.properties`
-(`spring.ai.jitllm.chat.*`). To run on the CPU with plain `java` instead of `tornado`, set
-`spring.ai.jitllm.chat.on-gpu=false` and add `io.github.beehive-lab:tornado-api:7.0.1-jdk22plus`
-(`7.0.1-jdk21` on JDK 21) as a `runtime` dependency: jitLLM's jar leaves TornadoVM to the SDK, and
+(`spring.ai.jitllm.chat.*`). A reasoning model spends tokens thinking before it answers, which is
+why `max-tokens` is 2048. To run on the CPU with plain `java` instead of `tornado`, set
+`spring.ai.jitllm.chat.on-gpu=false` and add `io.github.beehive-lab:tornado-api:8.2.0-jdk22plus`
+(`8.2.0-jdk21` on JDK 21) as a `runtime` dependency: jitLLM's jar leaves TornadoVM to the SDK, and
 its CPU path still uses TornadoVM's array types.
 
 ## Sample output
 
-RTX 4090, JDK 25, TornadoVM 7.0.1 (CUDA), `Llama-3.2-3B-Instruct-Q8_0`:
+RTX 4090, JDK 25, TornadoVM 8.2.0 (CUDA), `Llama-3.2-3B-Instruct-Q8_0`:
 
 ```
 === 1. Chat ===
 A Graphics Processing Unit (GPU) is a specialized electronic circuit designed to quickly manipulate and alter memory to accelerate the creation of images on a display device, ...
-   [Llama-3.2-3B-Instruct-Q8_0.gguf, 20 prompt / 76 generated tokens, 115 tok/s, finish=STOP, thinking=0 chars]
+   [Llama-3.2-3B-Instruct-Q8_0.gguf, 20 prompt / 75 generated tokens, 180 tok/s, finish=STOP, reasoning=0 chars]
 
 === 2. Streaming ===
 Here is a haiku about Java:
@@ -67,26 +63,36 @@ Java's syntax, my delight
 Coding's warm delight
 
 === 3. System prompt ===
-Arrr, ye landlubber, the capital o' Greece be Athens, matey!
+Arrr, ye landlubber, the capital o' Greece be Athens, savvy?
 
 === 4. Chat memory (two turns) ===
 > My name is Michalis and I work on GPU compilers.
-Nice to meet you, Michalis! Working on GPU compilers is a fascinating field, ...
+Nice to meet you, Michalis! That's a fascinating field you're working in - ...
 > What is my name and what do I work on?
 Your name is Michalis, and you work on GPU compilers.
 
 === 5. Tools ===
    [tool called] getWeather("Athens")
    [tool called] eurToUsd(50.0)
-The current weather in Athens is Sunny, 21 degrees Celsius.
-50 euros is equivalent to 58.5 US dollars.
+The weather in Athens is sunny with a temperature of 21 degrees Celsius. 50 euros is equivalent to 58.5 US dollars.
 
 === 6. Structured output ===
- - City[name=Moscow, country=Russia, population=12192758]
- - City[name=Berlin, country=Germany, population=6031993]
- - City[name=London, country=United Kingdom, population=8986814]
+ - City[name=Moscow, country=Russia, population=12121212]
+ - City[name=Berlin, country=Germany, population=8980000]
+ - City[name=London, country=United Kingdom, population=8980000]
+
+=== 7. Reasoning, streamed apart from the answer ===
+There are 2 r's in the word strawberry.
 ```
 
-The answers are the model's, facts included. Small models vary: `Qwen3-0.6B-F16` (a reasoning
-model, whose thinking is returned separately) runs examples 1-5 at about 210 tok/s but returns
-the wrong JSON shape for example 6.
+The answers are the model's, facts included: Llama 3.2 3B has no reasoning phase and gets
+example 7 wrong. `Qwen3-4B-Q8_0` (150 tok/s on the same GPU) reasons first, and example 7 streams
+that reasoning, dimmed, ahead of its answer:
+
+```
+=== 7. Reasoning, streamed apart from the answer ===
+Okay, the user is asking how many 'r's are in the word "strawberry". Let me start by writing out
+the word to visualize it better. S-T-R-A-W-B-E-R-R-Y. ... So the answer should be three.
+
+The word "strawberry" contains three 'r's.
+```
