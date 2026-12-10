@@ -7,7 +7,7 @@
 	<properties>
 		<maven.compiler.release>21</maven.compiler.release>
 		<!-- the jitLLM release; the JDK line's suffix is added by the profiles below -->
-		<jitllm.version>3.2.0</jitllm.version>
+		<jitllm.version>3.1.1</jitllm.version>
 		<spring-ai.version>2.1.0</spring-ai.version>
 		<spring-boot.version>4.2.0</spring-boot.version>
 	</properties>

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the examples and runs them on the GPU through TornadoVM.
 # Requires JAVA_HOME (JDK 21, or 22+), TORNADOVM_HOME (an SDK for the same JDK line) and MODEL (a GGUF file).
-# Extra arguments go to Maven, for example -Djitllm.version=3.2.0.
+# Extra arguments go to Maven, for example -Djitllm.version=3.1.1.
 set -euo pipefail
 cd "$(dirname "$0")"
 
